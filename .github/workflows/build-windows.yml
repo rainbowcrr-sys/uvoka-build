@@ -1,0 +1,74 @@
+name: build-windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag'
+        required: false
+        default: 'mvp-0.1.0'
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout build repo
+        uses: actions/checkout@v4
+
+      - name: Resolve tag
+        id: meta
+        shell: pwsh
+        run: |
+          $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "mvp-0.1.0" }
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+
+      - name: Fetch private source
+        shell: pwsh
+        env:
+          SRC_TOKEN: ${{ secrets.UVOKA_SRC_TOKEN }}
+        run: |
+          git clone --depth 1 "https://x-access-token:$env:SRC_TOKEN@github.com/${{ github.repository_owner }}/uvoka-core.git" source
+
+      - name: Configure
+        run: cmake -S source -B build -A x64
+
+      - name: Build
+        run: cmake --build build --config Release
+
+      - name: Package
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item build/Release/UvokaEditorMVP.exe dist/
+          $h = (Get-FileHash dist/UvokaEditorMVP.exe -Algorithm SHA256).Hash.ToLower()
+          "$h  UvokaEditorMVP.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          Copy-Item dist/SHA256SUMS.txt .
+          Compress-Archive -Path dist/* -DestinationPath UvokaEditorMVP-windows-x64.zip
+          Write-Host "built ${{ steps.meta.outputs.tag }} / sha256=$h"
+
+      - name: Clean private source
+        if: always()
+        shell: pwsh
+        run: if (Test-Path source) { Remove-Item -Recurse -Force source }
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: Uvoka Editor MVP ${{ steps.meta.outputs.tag }}
+          body: |
+            Windows x64 MVP build.
+
+            Drag the cube, click a color swatch in the Inspector,
+            Ctrl+S saves `cube.uscene`, Ctrl+O reopens it.
+
+            Verify the binary with SHA256SUMS.txt before running.
+          files: |
+            UvokaEditorMVP-windows-x64.zip
+            SHA256SUMS.txt
