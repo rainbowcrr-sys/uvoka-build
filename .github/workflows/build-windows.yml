@@ -46,11 +46,34 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item build/Release/UvokaEditorMVP.exe dist/
-          $h = (Get-FileHash dist/UvokaEditorMVP.exe -Algorithm SHA256).Hash.ToLower()
-          "$h  UvokaEditorMVP.exe" | Out-File -Encoding ascii dist/SHA256SUMS.txt
+          Copy-Item build/Release/UvokaSetup.exe dist/
+          Copy-Item source/assets/uvoka.ico dist/
+          Copy-Item source/assets/wizard_left.bmp dist/
+          Copy-Item source/assets/wizard_left_large.bmp dist/
+
+          # Three installer entries sharing one offline installer shell.
+          "UvokaSetup.exe --product=Editor" | Out-File -Encoding ascii dist/Install-Editor.bat
+          "UvokaSetup.exe --product=Hub"    | Out-File -Encoding ascii dist/Install-Hub.bat
+          "UvokaSetup.exe --product=Engine" | Out-File -Encoding ascii dist/Install-Engine.bat
+
+          "Uvoka Editor MVP - Windows x64" | Out-File -Encoding ascii dist/README.txt
+          "Run UvokaEditorMVP.exe directly, or use one of the Install-*.bat entries" |
+            Out-File -Encoding ascii -Append dist/README.txt
+          "for the offline installer shell." | Out-File -Encoding ascii -Append dist/README.txt
+          "uvoka.ico = multi-size app icon (16..256); wizard_*.bmp = installer art" |
+            Out-File -Encoding ascii -Append dist/README.txt
+
+          $lines = Get-ChildItem dist -File |
+            Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
+            ForEach-Object {
+              $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+              "$h  $($_.Name)"
+            }
+          $lines | Out-File -Encoding ascii dist/SHA256SUMS.txt
           Copy-Item dist/SHA256SUMS.txt .
-          Compress-Archive -Path dist/* -DestinationPath UvokaEditorMVP-windows-x64.zip
-          Write-Host "built ${{ steps.meta.outputs.tag }} / sha256=$h"
+          Compress-Archive -Path dist/* -DestinationPath UvokaEditor-windows-x64.zip
+          Write-Host "built ${{ steps.meta.outputs.tag }}"
+          $lines
 
       - name: Clean private source
         if: always()
@@ -63,12 +86,15 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Uvoka Editor MVP ${{ steps.meta.outputs.tag }}
           body: |
-            Windows x64 MVP build.
+            Windows x64 build.
 
-            Drag the cube, click a color swatch in the Inspector,
-            Ctrl+S saves `cube.uscene`, Ctrl+O reopens it.
+            `UvokaEditorMVP.exe` - Unity 6 style editor with app icon, real menus,
+            command stack, numeric inspector and UVOK v1 scene save/open.
+            `UvokaSetup.exe` - offline installer shell (Editor / Hub / Engine),
+            with cropped brand art on the left and install flow on the right.
+            `uvoka.ico` - multi-size icon 16/24/32/48/64/128/256.
 
-            Verify the binary with SHA256SUMS.txt before running.
+            Verify files with SHA256SUMS.txt before running.
           files: |
-            UvokaEditorMVP-windows-x64.zip
+            UvokaEditor-windows-x64.zip
             SHA256SUMS.txt

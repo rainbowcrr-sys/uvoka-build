@@ -7,7 +7,11 @@ workflow; releases are produced on Windows runners and published here.
 
 ## Download
 
-Grab `UvokaEditorMVP-windows-x64.zip` and `SHA256SUMS.txt` from Releases.
+Grab `UvokaEditor-windows-x64.zip` and `SHA256SUMS.txt` from Releases.
+
+Inside: `UvokaEditorMVP.exe`, `UvokaSetup.exe` (offline installer shell with
+Editor / Hub / Engine tabs), `Install-*.bat` entries, `uvoka.ico` and the
+wizard art bitmaps.
 
 Verify before running (PowerShell):
 
