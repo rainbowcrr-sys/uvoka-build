@@ -149,15 +149,19 @@ jobs:
           tag_name: ${{ steps.meta.outputs.tag }}
           name: Uvoka Editor ${{ steps.meta.outputs.tag }}
           body: |
-            Uvoka Editor 1.0 — C# / WPF, Windows native.
+            Uvoka Editor 1.1 — C# / WPF, Windows native.
 
             - `UvokaEditor-Setup.exe` — standard Windows setup (Inno Setup 6)
             - `UvokaEditor.msi` — standard Windows Installer package (WiX v4)
             - `UvokaEditor-portable.zip` — self-contained win-x64 payload
 
-            Dark/light appearance, command palette (Ctrl+K), structure tree,
-            properties cards, field-level undo/redo, UVOK v2 scene format,
-            isometric canvas with select/move/rotate/scale tools.
+            Standard Windows title bar, native menu bar, toolbar,
+            Hierarchy | Scene/Game | Inspector columns,
+            Project | Console bottom dock, status bar.
+            Restrained neutral palette with a single blue selection accent.
+
+            Command palette (Ctrl+K), field-level undo/redo, UVOK v2 scenes,
+            select/move/rotate/scale tools, light/dark appearance.
 
             Verify files with SHA256SUMS.txt before installing.
           files: |
