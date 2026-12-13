@@ -1,29 +1,25 @@
 # Uvoka — Builds
 
-Public build & release repository for Uvoka Editor.
+Public build and release repository for **Uvoka Editor**.
 
-Source code lives in a private repository. This repository holds only the CI
-workflow; releases are produced on Windows runners and published here.
+Source lives in a private repository; this repository holds only the CI
+workflow. Every release is built on a Windows runner and published here.
 
-## Download
+## Download (Releases)
 
-Grab `UvokaEditor-windows-x64.zip` and `SHA256SUMS.txt` from Releases.
+| File | What it is |
+|---|---|
+| `UvokaEditor-Setup.exe` | Standard Windows setup (Inno Setup 6) |
+| `UvokaEditor.msi` | Standard Windows Installer package (WiX v4) |
+| `UvokaEditor-portable.zip` | Self-contained win-x64 payload |
 
-Inside: `UvokaEditorMVP.exe`, `UvokaSetup.exe` (offline installer shell with
-Editor / Hub / Engine tabs), `Install-*.bat` entries, `uvoka.ico` and the
-wizard art bitmaps.
+Both installers are offline: the payload is self-contained .NET, so no runtime
+download is required. Verify with `SHA256SUMS.txt` before installing
+(PowerShell: `Get-FileHash .\UvokaEditor.msi -Algorithm SHA256`).
 
-Verify before running (PowerShell):
+## Editor
 
-```powershell
-$h = (Get-FileHash .\UvokaEditorMVP.exe -Algorithm SHA256).Hash.ToLower()
-Get-Content .\SHA256SUMS.txt
-```
+C# / WPF, Windows native. Custom dark-first design, command palette (Ctrl+K),
+Structure / Canvas / Properties columns, field-level undo/redo, UVOK v2 scenes.
 
-## MVP
-
-Drag the isometric cube, click a color swatch in the Inspector,
-`Ctrl+S` saves `cube.uscene`, `Ctrl+O` reopens it. Win32 + GDI, no dependencies.
-
-The format slice (ASCII `UVOK` header, little-endian, version/type/length/reserved)
-is documented in the source repository's README.
+Hub and Engine are not part of this release.

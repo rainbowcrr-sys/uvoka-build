@@ -6,7 +6,7 @@ on:
       tag:
         description: 'Release tag'
         required: false
-        default: 'mvp-0.1.0'
+        default: 'editor-1.0.0'
   push:
     tags: ['v*']
 
@@ -25,7 +25,7 @@ jobs:
         shell: pwsh
         run: |
           $tag = if ("${{ github.event_name }}" -eq "workflow_dispatch") { "${{ inputs.tag }}" } else { "${{ github.ref_name }}" }
-          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "mvp-0.1.0" }
+          if ([string]::IsNullOrWhiteSpace($tag)) { $tag = "editor-1.0.0" }
           "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Fetch private source
@@ -35,44 +35,79 @@ jobs:
         run: |
           git clone --depth 1 "https://x-access-token:$env:SRC_TOKEN@github.com/${{ github.repository_owner }}/uvoka-core.git" source
 
-      - name: Configure
-        run: cmake -S source -B build -A x64
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
 
       - name: Build
-        run: cmake --build build --config Release
+        shell: pwsh
+        run: dotnet build source\src\Uvoka.Editor\Uvoka.Editor.csproj -c Release --nologo
 
-      - name: Package
+      - name: Core tests
+        shell: pwsh
+        run: dotnet run --project source\src\Uvoka.Core.Tests\Uvoka.Core.Tests.csproj -c Release
+
+      - name: Publish native Windows payload
+        shell: pwsh
+        run: |
+          dotnet publish source\src\Uvoka.Editor\Uvoka.Editor.csproj `
+            -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=false -o source\publish --nologo
+          $count = (Get-ChildItem source\publish -File -Recurse).Count
+          Write-Host "published $count files"
+
+      - name: Generate WiX file list
+        shell: pwsh
+        run: |
+          & source\installer\Generate-FilesWxs.ps1 `
+            -PublishDir (Resolve-Path source\publish).Path `
+            -OutFile (Join-Path (Resolve-Path source\installer).Path 'Files.wxs')
+
+      - name: Inno Setup -> official .exe installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path source\artifacts | Out-Null
+          $iscc = @(
+            "C:\Program Files (x86)\Inno Setup 6\ISCC.exe",
+            "C:\Program Files\Inno Setup 6\ISCC.exe"
+          ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          Push-Location source\installer
+          try { & $iscc "setup.iss" "/Q" } finally { Pop-Location }
+          Get-Item ..\artifacts\UvokaEditor-Setup.exe | Select-Object Name, Length
+
+      - name: WiX v4 -> official .msi installer
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix
+          $wix = Join-Path $env:USERPROFILE ".dotnet\tools\wix.exe"
+          Push-Location source\installer
+          try { & $wix build Product.wxs -o "..\artifacts\UvokaEditor.msi" } finally { Pop-Location }
+          Get-Item ..\artifacts\UvokaEditor.msi | Select-Object Name, Length
+
+      - name: Package artifacts
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item build/Release/UvokaEditorMVP.exe dist/
-          Copy-Item build/Release/UvokaSetup.exe dist/
-          Copy-Item source/assets/uvoka.ico dist/
-          Copy-Item source/assets/wizard_left.bmp dist/
-          Copy-Item source/assets/wizard_left_large.bmp dist/
+          Copy-Item source\artifacts\UvokaEditor-Setup.exe dist\
+          Copy-Item source\artifacts\UvokaEditor.msi dist\
+          Compress-Archive -Path source\publish\* -DestinationPath dist\UvokaEditor-portable.zip
 
-          # Three installer entries sharing one offline installer shell.
-          "UvokaSetup.exe --product=Editor" | Out-File -Encoding ascii dist/Install-Editor.bat
-          "UvokaSetup.exe --product=Hub"    | Out-File -Encoding ascii dist/Install-Hub.bat
-          "UvokaSetup.exe --product=Engine" | Out-File -Encoding ascii dist/Install-Engine.bat
+          "Uvoka Editor 1.0" | Out-File -Encoding ascii dist\README.txt
+          "UvokaEditor-Setup.exe  - standard Windows setup (Inno Setup 6)" | Out-File -Encoding ascii -Append dist\README.txt
+          "UvokaEditor.msi         - standard Windows Installer package (WiX v4)" | Out-File -Encoding ascii -Append dist\README.txt
+          "UvokaEditor-portable.zip - self-contained win-x64 payload" | Out-File -Encoding ascii -Append dist\README.txt
 
-          "Uvoka Editor MVP - Windows x64" | Out-File -Encoding ascii dist/README.txt
-          "Run UvokaEditorMVP.exe directly, or use one of the Install-*.bat entries" |
-            Out-File -Encoding ascii -Append dist/README.txt
-          "for the offline installer shell." | Out-File -Encoding ascii -Append dist/README.txt
-          "uvoka.ico = multi-size app icon (16..256); wizard_*.bmp = installer art" |
-            Out-File -Encoding ascii -Append dist/README.txt
-
-          $lines = Get-ChildItem dist -File |
-            Where-Object { $_.Name -ne 'SHA256SUMS.txt' } |
-            ForEach-Object {
-              $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
-              "$h  $($_.Name)"
-            }
-          $lines | Out-File -Encoding ascii dist/SHA256SUMS.txt
-          Copy-Item dist/SHA256SUMS.txt .
-          Compress-Archive -Path dist/* -DestinationPath UvokaEditor-windows-x64.zip
-          Write-Host "built ${{ steps.meta.outputs.tag }}"
+          $lines = Get-ChildItem dist -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          $lines | Out-File -Encoding ascii dist\SHA256SUMS.txt
+          Copy-Item dist\SHA256SUMS.txt .
           $lines
 
       - name: Clean private source
@@ -84,17 +119,22 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.meta.outputs.tag }}
-          name: Uvoka Editor MVP ${{ steps.meta.outputs.tag }}
+          name: Uvoka Editor ${{ steps.meta.outputs.tag }}
           body: |
-            Windows x64 build.
+            Uvoka Editor 1.0 — C# / WPF, Windows native.
 
-            `UvokaEditorMVP.exe` - Unity 6 style editor with app icon, real menus,
-            command stack, numeric inspector and UVOK v1 scene save/open.
-            `UvokaSetup.exe` - offline installer shell (Editor / Hub / Engine),
-            with cropped brand art on the left and install flow on the right.
-            `uvoka.ico` - multi-size icon 16/24/32/48/64/128/256.
+            - `UvokaEditor-Setup.exe` — standard Windows setup (Inno Setup 6)
+            - `UvokaEditor.msi` — standard Windows Installer package (WiX v4)
+            - `UvokaEditor-portable.zip` — self-contained win-x64 payload
 
-            Verify files with SHA256SUMS.txt before running.
+            Dark/light appearance, command palette (Ctrl+K), structure tree,
+            properties cards, field-level undo/redo, UVOK v2 scene format,
+            isometric canvas with select/move/rotate/scale tools.
+
+            Verify files with SHA256SUMS.txt before installing.
           files: |
-            UvokaEditor-windows-x64.zip
+            dist/UvokaEditor-Setup.exe
+            dist/UvokaEditor.msi
+            dist/UvokaEditor-portable.zip
+            dist/README.txt
             SHA256SUMS.txt
