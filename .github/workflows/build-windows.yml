@@ -102,7 +102,7 @@ jobs:
       - name: WiX v4 -> official .msi installer
         shell: pwsh
         run: |
-          dotnet tool install --global wix 2>&1 | Tee-Object -FilePath wixtool.log
+          dotnet tool install --global wix --version 4.0.5 2>&1 | Tee-Object -FilePath wixtool.log
           $wix = Join-Path $env:USERPROFILE ".dotnet\tools\wix.exe"
           Push-Location source\installer
           try {
