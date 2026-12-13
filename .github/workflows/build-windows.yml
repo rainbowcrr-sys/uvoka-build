@@ -80,21 +80,41 @@ jobs:
             "C:\Program Files\Inno Setup 6\ISCC.exe"
           ) | Where-Object { Test-Path $_ } | Select-Object -First 1
           if (-not $iscc) {
-            choco install innosetup -y --no-progress
+            choco install innosetup -y --no-progress 2>&1 | Tee-Object -FilePath choco.log
             $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+            if (-not (Test-Path $iscc)) {
+              Get-Content choco.log | Select-Object -Last 20 | ForEach-Object { Write-Host "::error::$($_)" }
+              exit 1
+            }
           }
           Push-Location source\installer
-          try { & $iscc "setup.iss" "/Q" } finally { Pop-Location }
-          Get-Item ..\artifacts\UvokaEditor-Setup.exe | Select-Object Name, Length
+          try {
+            & $iscc "setup.iss" "/Q" 2>&1 | Tee-Object -FilePath iscc.log
+            $code = $LASTEXITCODE
+          } finally { Pop-Location }
+          if ($code -ne 0) {
+            Get-Content source\installer\iscc.log -ErrorAction SilentlyContinue |
+              Select-Object -Last 30 | ForEach-Object { Write-Host "::error::$($_)" }
+            exit 1
+          }
+          Get-Item source\artifacts\UvokaEditor-Setup.exe | Select-Object Name, Length
 
       - name: WiX v4 -> official .msi installer
         shell: pwsh
         run: |
-          dotnet tool install --global wix
+          dotnet tool install --global wix 2>&1 | Tee-Object -FilePath wixtool.log
           $wix = Join-Path $env:USERPROFILE ".dotnet\tools\wix.exe"
           Push-Location source\installer
-          try { & $wix build Product.wxs -o "..\artifacts\UvokaEditor.msi" } finally { Pop-Location }
-          Get-Item ..\artifacts\UvokaEditor.msi | Select-Object Name, Length
+          try {
+            & $wix build Product.wxs -o "..\artifacts\UvokaEditor.msi" 2>&1 | Tee-Object -FilePath wix.log
+            $code = $LASTEXITCODE
+          } finally { Pop-Location }
+          if ($code -ne 0) {
+            Get-Content source\installer\wix.log -ErrorAction SilentlyContinue |
+              Select-Object -Last 30 | ForEach-Object { Write-Host "::error::$($_)" }
+            exit 1
+          }
+          Get-Item source\artifacts\UvokaEditor.msi | Select-Object Name, Length
 
       - name: Package artifacts
         shell: pwsh
